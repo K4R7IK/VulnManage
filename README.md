@@ -10,6 +10,7 @@ A self-hosted dashboard for tracking vulnerabilities across an organisation. Upl
 - Reopens a finding that returns after being fixed, with its original history attached.
 - Matches hosts to assets by scanner host ID, MAC address, FQDN or hostname, and by IP only when none of those disagree.
 - Marks a finding fixed only when a later scan covers its asset and no longer reports it. Hosts missing from a scan are left alone.
+- Holds your asset inventory and maps every scanned host back to it, so you can see listed assets that are never scanned and scanned hosts that are not listed.
 - Supports risk acceptance and false positives, with a required justification.
 - Separates tenants completely, each with its own business units, users, assets and findings.
 - Has four roles: viewer, analyst, tenant admin and platform admin.
@@ -64,6 +65,19 @@ This is a rewrite with a new data model, and data from the earlier quarter-based
 Prefer the `.nessus` export. It carries the scan time and the host details (FQDN, MAC address, operating system) that make asset matching reliable. CSV works too, with two limits: you supply the scan date yourself, and a host only counts as scanned if it has at least one row in the file.
 
 Upload scans in any order. A scan older than what is already known adds history but never changes the current status of a finding.
+
+## Asset inventory
+
+On the Assets page, upload a CSV with one asset per row. The columns are `hostname`, `fqdn`, `ip`, `mac`, `os`, `owner`, `criticality`, `environment` and `description`, and each row needs at least one of the first four. Common header names such as "IP Address" or "Host Name" are recognised, and a template is linked on the page.
+
+A scanned host is matched to an inventory record by MAC address, FQDN, hostname or IP, in that order of trust. The page then shows:
+
+- assets in the inventory that were scanned recently
+- assets in the inventory with no scan for 30 days
+- assets in the inventory that no scan has ever reached
+- hosts a scan found that are not in the inventory
+
+Each scan also records how many of its hosts were not in the inventory. IP ranges are not supported in the file, only single addresses.
 
 ## Develop
 

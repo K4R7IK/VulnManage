@@ -13,8 +13,10 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { CoverageTiles } from "@/components/CoverageTiles";
 import { LinkAnchor, LinkButton, LinkPaper } from "@/components/links";
 import { ScanActivityChart } from "@/components/ScanActivityChart";
+import { assetCoverage } from "@/lib/assets";
 import { requireCtx } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
@@ -54,8 +56,9 @@ export default async function DashboardPage({
   const { denied } = await searchParams;
   const open = { tenantId, status: "OPEN" as const };
 
-  const [bySeverity, assets, fixed30, new30, reopened, ageing, topAssets, scans] =
+  const [coverage, bySeverity, assets, fixed30, new30, reopened, ageing, topAssets, scans] =
     await Promise.all([
+      assetCoverage(tenantId),
       db.finding.groupBy({ by: ["severity"], where: open, _count: true }),
       db.asset.count({ where: { tenantId } }),
       db.finding.count({ where: { tenantId, status: "FIXED", fixedAt: { gte: daysAgo(30) } } }),
@@ -147,6 +150,13 @@ export default async function DashboardPage({
         <Stat label="Fixed" value={fixed30} hint="last 30 days" />
         <Stat label="Open after a reopen" value={reopened} hint="came back after a fix" />
       </SimpleGrid>
+
+      <div>
+        <Title order={4} mb="xs">
+          Asset coverage
+        </Title>
+        <CoverageTiles coverage={coverage} />
+      </div>
 
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
         <Paper withBorder p="md" radius="md">

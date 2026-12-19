@@ -41,6 +41,13 @@ enum ScanSource {
   NESSUS_CSV
 }
 
+enum Criticality {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
 enum EventType {
   DETECTED
   FIXED
@@ -75,17 +82,17 @@ model BusinessUnit {
 }
 
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
+  id           String         @id @default(uuid())
+  email        String         @unique
   name         String
   passwordHash String
-  role         Role      @default(VIEWER)
+  role         Role           @default(VIEWER)
   // Null only for PLATFORM_ADMIN, who can work in any tenant.
   tenantId     String?
-  isActive     Boolean   @default(true)
+  isActive     Boolean        @default(true)
   lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  tenant       Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt    DateTime       @default(now())
+  tenant       Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions     Session[]
   events       FindingEvent[]
 
@@ -128,13 +135,23 @@ model Asset {
   hostname       String?
   ip             String?
   os             String?
-  firstSeenAt    DateTime
-  lastSeenAt     DateTime
+  // When a scan first and last reported this host. Null means never scanned.
+  firstSeenAt    DateTime?
+  lastSeenAt     DateTime?
+  // Inventory record. An asset with inInventory false was found by a scan
+  // but is not on the list of assets the organisation says it owns.
+  inInventory    Boolean      @default(false)
+  inventoryAt    DateTime?
+  owner          String?
+  criticality    Criticality?
+  environment    String?
+  description    String?
   createdAt      DateTime     @default(now())
   tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   businessUnit   BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
   findings       Finding[]
 
+  @@index([tenantId, inInventory, lastSeenAt])
   @@index([tenantId, businessUnitId, hostUuid])
   @@index([tenantId, businessUnitId, mac])
   @@index([tenantId, businessUnitId, fqdn])
@@ -143,40 +160,42 @@ model Asset {
 }
 
 model Scan {
-  id             String       @id @default(uuid())
-  tenantId       String
-  businessUnitId String
-  name           String
-  fileName       String
-  fileHash       String
-  source         ScanSource
-  scanDate       DateTime
-  status         ScanStatus   @default(PENDING)
-  error          String?
-  hostCount      Int          @default(0)
-  newCount       Int          @default(0)
-  reopenedCount  Int          @default(0)
-  fixedCount     Int          @default(0)
-  observedCount  Int          @default(0)
-  uploadedById   String?
-  createdAt      DateTime     @default(now())
-  finishedAt     DateTime?
-  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  businessUnit   BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
-  observations   Observation[]
+  id               String        @id @default(uuid())
+  tenantId         String
+  businessUnitId   String
+  name             String
+  fileName         String
+  fileHash         String
+  source           ScanSource
+  scanDate         DateTime
+  status           ScanStatus    @default(PENDING)
+  error            String?
+  hostCount        Int           @default(0)
+  newCount         Int           @default(0)
+  reopenedCount    Int           @default(0)
+  fixedCount       Int           @default(0)
+  observedCount    Int           @default(0)
+  // Hosts in this scan that were not in the asset inventory when it ran.
+  unknownHostCount Int           @default(0)
+  uploadedById     String?
+  createdAt        DateTime      @default(now())
+  finishedAt       DateTime?
+  tenant           Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  businessUnit     BusinessUnit  @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+  observations     Observation[]
 
   @@unique([tenantId, fileHash])
   @@index([tenantId, scanDate])
 }
 
 model Finding {
-  id           String        @id @default(uuid())
+  id           String         @id @default(uuid())
   tenantId     String
   assetId      String
   // Identity: one plugin on one port of one asset. Never the descriptive text.
   pluginId     String
-  port         Int           @default(0)
-  protocol     String        @default("")
+  port         Int            @default(0)
+  protocol     String         @default("")
   title        String
   severity     Severity
   cvss         Float?
@@ -186,15 +205,15 @@ model Finding {
   solution     String?
   references   String[]
   pluginOutput String?
-  status       FindingStatus @default(OPEN)
+  status       FindingStatus  @default(OPEN)
   firstSeenAt  DateTime
   lastSeenAt   DateTime
   fixedAt      DateTime?
-  reopenCount  Int           @default(0)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  asset        Asset         @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  reopenCount  Int            @default(0)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  asset        Asset          @relation(fields: [assetId], references: [id], onDelete: Cascade)
   observations Observation[]
   events       FindingEvent[]
 

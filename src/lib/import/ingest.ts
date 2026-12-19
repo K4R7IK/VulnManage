@@ -15,6 +15,8 @@ export type IngestStats = {
   reopened: number;
   fixed: number;
   observed: number;
+  /** Hosts the scan reported that are not in the asset inventory. */
+  unknownHosts: number;
 };
 
 export const emptyStats = (): IngestStats => ({
@@ -23,6 +25,7 @@ export const emptyStats = (): IngestStats => ({
   reopened: 0,
   fixed: 0,
   observed: 0,
+  unknownHosts: 0,
 });
 
 const RANK: Record<SeverityName, number> = { LOW: 1, MEDIUM: 2, HIGH: 3, CRITICAL: 4 };
@@ -59,43 +62,64 @@ export function dedupeItems(items: ParsedItem[]): TrackedItem[] {
 
 type Tx = Prisma.TransactionClient;
 
+export type AssetIdentifiers = {
+  hostUuid: string | null;
+  mac: string | null;
+  fqdn: string | null;
+  hostname: string | null;
+  ip: string | null;
+};
+
+export type AssetScope = { tenantId: string; businessUnitId: string };
+
+const LATEST_FIRST = [
+  { lastSeenAt: { sort: "desc", nulls: "last" } },
+  { createdAt: "asc" },
+] satisfies Prisma.AssetOrderByWithRelationInput[];
+
 /**
- * Finds the asset a scanned host belongs to, strongest identifier first:
- * scanner host UUID, MAC address, FQDN, hostname, then IP. An IP-only match is
- * refused when a stronger identifier disagrees, because addresses get reused.
+ * Finds the asset a host belongs to, strongest identifier first: scanner host
+ * UUID, MAC address, FQDN, hostname, a short name matching the first label of
+ * an FQDN, then IP. An IP-only match is refused when a stronger identifier
+ * disagrees, because addresses get reused. Scans and the inventory upload
+ * both use this, which is what lets a scanned host map back to the inventory.
  */
-async function resolveAsset(tx: Tx, scan: IngestScan, host: ParsedHost, seenAt: Date) {
-  const scope = { tenantId: scan.tenantId, businessUnitId: scan.businessUnitId };
+export async function findAsset(tx: Tx, scope: AssetScope, host: AssetIdentifiers) {
   const lookups: Prisma.AssetWhereInput[] = [];
   if (host.hostUuid) lookups.push({ hostUuid: host.hostUuid });
   if (host.mac) lookups.push({ mac: host.mac });
   if (host.fqdn) lookups.push({ fqdn: host.fqdn });
   if (host.hostname) lookups.push({ hostname: host.hostname });
+  // "web01" in one source and "web01.corp.local" in the other are the same host.
+  if (host.fqdn) lookups.push({ fqdn: null, hostname: host.fqdn.split(".")[0] });
+  if (host.hostname) lookups.push({ hostname: null, fqdn: { startsWith: `${host.hostname}.` } });
 
-  let asset: Asset | null = null;
   for (const where of lookups) {
-    asset = await tx.asset.findFirst({
-      where: { ...scope, ...where },
-      orderBy: { lastSeenAt: "desc" },
-    });
-    if (asset) break;
+    const asset = await tx.asset.findFirst({ where: { ...scope, ...where }, orderBy: LATEST_FIRST });
+    if (asset) return asset;
   }
+  if (!host.ip) return null;
 
-  if (!asset && host.ip) {
-    const byIp = await tx.asset.findMany({
-      where: { ...scope, ip: host.ip },
-      orderBy: { lastSeenAt: "desc" },
-    });
-    const differs = (a: string | null, b: string | null) => Boolean(a && b && a !== b);
-    asset =
-      byIp.find(
-        (candidate) =>
-          !differs(candidate.hostUuid, host.hostUuid) &&
-          !differs(candidate.mac, host.mac) &&
-          !differs(candidate.fqdn, host.fqdn) &&
-          !differs(candidate.hostname, host.hostname),
-      ) ?? null;
-  }
+  const byIp = await tx.asset.findMany({ where: { ...scope, ip: host.ip }, orderBy: LATEST_FIRST });
+  const differs = (a: string | null, b: string | null) => Boolean(a && b && a !== b);
+  const shortName = (value: string | null) => value?.split(".")[0] ?? null;
+  return (
+    byIp.find(
+      (candidate) =>
+        !differs(candidate.hostUuid, host.hostUuid) &&
+        !differs(candidate.mac, host.mac) &&
+        !differs(candidate.fqdn, host.fqdn) &&
+        !differs(
+          shortName(candidate.hostname ?? candidate.fqdn),
+          shortName(host.hostname ?? host.fqdn),
+        ),
+    ) ?? null
+  );
+}
+
+async function resolveAsset(tx: Tx, scan: IngestScan, host: ParsedHost, seenAt: Date) {
+  const scope = { tenantId: scan.tenantId, businessUnitId: scan.businessUnitId };
+  const asset: Asset | null = await findAsset(tx, scope, host);
 
   if (!asset) {
     return tx.asset.create({
@@ -113,7 +137,7 @@ async function resolveAsset(tx: Tx, scan: IngestScan, host: ParsedHost, seenAt: 
     });
   }
 
-  const newer = seenAt >= asset.lastSeenAt;
+  const newer = !asset.lastSeenAt || seenAt >= asset.lastSeenAt;
   return tx.asset.update({
     where: { id: asset.id },
     data: {
@@ -123,7 +147,7 @@ async function resolveAsset(tx: Tx, scan: IngestScan, host: ParsedHost, seenAt: 
       hostname: (newer ? host.hostname : null) ?? asset.hostname ?? host.hostname,
       ip: (newer ? host.ip : null) ?? asset.ip ?? host.ip,
       os: (newer ? host.os : null) ?? asset.os ?? host.os,
-      firstSeenAt: seenAt < asset.firstSeenAt ? seenAt : asset.firstSeenAt,
+      firstSeenAt: !asset.firstSeenAt || seenAt < asset.firstSeenAt ? seenAt : asset.firstSeenAt,
       lastSeenAt: newer ? seenAt : asset.lastSeenAt,
     },
   });
@@ -149,10 +173,12 @@ export async function ingestHost(
 ) {
   const seenAt = host.scannedAt ?? scan.scanDate;
   const items = dedupeItems(host.items);
+  let unknown = false;
 
   await prisma.$transaction(
     async (tx) => {
       const asset = await resolveAsset(tx, scan, host, seenAt);
+      if (!asset.inInventory) unknown = true;
       const existing = await tx.finding.findMany({
         where: { assetId: asset.id },
         select: {
@@ -276,4 +302,5 @@ export async function ingestHost(
   );
 
   stats.hosts += 1;
+  if (unknown) stats.unknownHosts += 1;
 }

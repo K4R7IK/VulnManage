@@ -77,6 +77,7 @@ export default async function ScansPage() {
                 <TableTh>Scan date</TableTh>
                 <TableTh>Status</TableTh>
                 <TableTh ta="right">Hosts</TableTh>
+                <TableTh ta="right">Not in inventory</TableTh>
                 <TableTh ta="right">New</TableTh>
                 <TableTh ta="right">Fixed</TableTh>
                 <TableTh ta="right">Reopened</TableTh>
@@ -106,6 +107,7 @@ export default async function ScansPage() {
                     </Badge>
                   </TableTd>
                   <TableTd ta="right">{scan.hostCount.toLocaleString()}</TableTd>
+                  <TableTd ta="right">{scan.unknownHostCount.toLocaleString()}</TableTd>
                   <TableTd ta="right">{scan.newCount.toLocaleString()}</TableTd>
                   <TableTd ta="right">{scan.fixedCount.toLocaleString()}</TableTd>
                   <TableTd ta="right">{scan.reopenedCount.toLocaleString()}</TableTd>

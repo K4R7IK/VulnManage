@@ -157,3 +157,21 @@ export async function deleteScanAction(formData: FormData) {
   }
   revalidatePath("/scans");
 }
+
+export async function setInventoryAction(formData: FormData) {
+  const ctx = await requireCtx("ANALYST");
+  const assetId = String(formData.get("assetId") ?? "");
+  const inInventory = formData.get("inInventory") === "true";
+  const asset = await db.asset.findFirst({ where: { id: assetId, tenantId: ctx.tenantId } });
+  if (!asset) return;
+  if (!inInventory && !asset.lastSeenAt) {
+    // Never scanned and no longer listed: nothing left to keep.
+    await db.asset.delete({ where: { id: asset.id } });
+  } else {
+    await db.asset.update({
+      where: { id: asset.id },
+      data: { inInventory, inventoryAt: inInventory ? new Date() : null },
+    });
+  }
+  revalidatePath("/assets");
+}

@@ -1,0 +1,3 @@
+hostname,fqdn,ip,mac,os,owner,criticality,environment,description
+web01,web01.corp.example,10.0.0.5,00:11:22:33:44:55,Ubuntu 22.04,Web team,high,production,Public website
+db01,db01.corp.example,10.0.0.6,,PostgreSQL on RHEL 9,Database team,critical,production,Customer database

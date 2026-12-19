@@ -60,6 +60,7 @@ async function processScan(scanId: string) {
         reopenedCount: stats.reopened,
         fixedCount: stats.fixed,
         observedCount: stats.observed,
+        unknownHostCount: stats.unknownHosts,
       },
     });
   } catch (error) {
