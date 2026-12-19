@@ -1,0 +1,5 @@
+Plugin ID,CVE,CVSS v2.0 Base Score,Risk,Host,Protocol,Port,Name,Synopsis,Description,Solution,See Also,Plugin Output
+1001,CVE-2020-0001,5.0,High,10.0.0.5,tcp,443,TLS weak,Syn,"Desc, with comma",Fix,https://a.example/1,out
+1001,CVE-2020-0002,5.0,High,10.0.0.5,tcp,443,TLS weak,Syn,"Desc, with comma",Fix,https://a.example/1,out
+19506,,,None,10.0.0.5,tcp,0,Nessus Scan Information,Syn,Desc,n/a,,out
+3001,,,Medium,files.corp.local,tcp,445,SMB signing,Syn,Desc,Fix,,out
