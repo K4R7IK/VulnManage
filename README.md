@@ -12,6 +12,8 @@ A self-hosted dashboard for tracking vulnerabilities across an organisation. Upl
 - Marks a finding fixed only when a later scan covers its asset and no longer reports it. Hosts missing from a scan are left alone.
 - Holds your asset inventory and maps every scanned host back to it, so you can see listed assets that are never scanned and scanned hosts that are not listed.
 - Supports risk acceptance and false positives, with a required justification.
+- Tracks SLA deadlines per severity, with the policy set per tenant.
+- Shows a dashboard with open findings over time, SLA compliance, average time to fix, the most widespread vulnerabilities and asset coverage, for the whole tenant or one business unit.
 - Separates tenants completely, each with its own business units, users, assets and findings.
 - Has four roles: viewer, analyst, tenant admin and platform admin.
 
@@ -79,6 +81,10 @@ A scanned host is matched to an inventory record by MAC address, FQDN, hostname 
 
 Each scan also records how many of its hosts were not in the inventory. IP ranges are not supported in the file, only single addresses.
 
+## SLA
+
+Each tenant has a number of days allowed to fix a finding for each severity. The defaults are 7, 30, 90 and 180 days for critical, high, medium and low, and a tenant admin can change them under Settings. The clock starts when a finding is first seen. A finding that returns after a fix gets a new deadline from the day it came back.
+
 ## Develop
 
 ```bash
@@ -98,8 +104,7 @@ The stack is Next.js, React, Mantine, Prisma and PostgreSQL.
 
 ## Roadmap
 
-- SLA policies per tenant, measured from first seen
-- Asset criticality and ownership
-- Trend charts over time
+- Nessus API sync, so finished scans import without an upload
+- SLA adjusted by asset criticality
 - Audit log
 - More scanners

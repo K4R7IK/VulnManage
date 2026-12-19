@@ -28,3 +28,19 @@ export function StatusBadge({ status }: { status: StatusKey }) {
     </Badge>
   );
 }
+
+/** Days to the SLA deadline. Always text plus colour, never colour alone. */
+export function SlaBadge({ daysLeft }: { daysLeft: number }) {
+  if (daysLeft < 0) {
+    return (
+      <Badge variant="light" color="red" radius="sm">
+        Overdue {-daysLeft}d
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="light" color={daysLeft <= 7 ? "yellow" : "gray"} radius="sm">
+      {daysLeft === 0 ? "Due today" : `${daysLeft}d left`}
+    </Badge>
+  );
+}

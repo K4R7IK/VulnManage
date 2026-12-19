@@ -2,16 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Button, Group, MultiSelect, NativeSelect, TextInput } from "@mantine/core";
+import { Button, Checkbox, Group, MultiSelect, NativeSelect, TextInput } from "@mantine/core";
 import { SEVERITIES, SEVERITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/labels";
 
 type Props = {
   businessUnits: { id: string; name: string }[];
   current: { q: string; severity: string[]; status: string[]; bu: string; sort: string };
   exportHref: string;
+  overdue: boolean;
 };
 
-export function FindingFilterBar({ businessUnits, current, exportHref }: Props) {
+export function FindingFilterBar({ businessUnits, current, exportHref, overdue }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -76,6 +77,12 @@ export function FindingFilterBar({ businessUnits, current, exportHref }: Props) 
             { value: "newest", label: "Newest first" },
             { value: "recent", label: "Recently seen" },
           ]}
+        />
+        <Checkbox
+          label="Past SLA only"
+          checked={overdue}
+          onChange={(event) => apply({ sla: event.currentTarget.checked ? "overdue" : "" })}
+          mb={8}
         />
         <Button type="submit" loading={pending}>
           Search

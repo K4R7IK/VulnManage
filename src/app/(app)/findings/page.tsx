@@ -15,21 +15,22 @@ import {
 import { FindingFilterBar } from "@/components/FindingFilterBar";
 import { LinkAnchor } from "@/components/links";
 import { Pager } from "@/components/Pager";
-import { SeverityBadge, StatusBadge } from "@/components/SeverityBadge";
+import { SeverityBadge, SlaBadge, StatusBadge } from "@/components/SeverityBadge";
 import { requireCtx } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { findingWhere, parseFilters, SORTS } from "@/lib/findings";
-import { assetName, daysBetween, formatDate } from "@/lib/labels";
+import { assetName, formatDate } from "@/lib/labels";
+import { slaDaysLeft } from "@/lib/sla";
 
 const PAGE_SIZE = 50;
 
 type Params = Record<string, string | string[] | undefined>;
 
 export default async function FindingsPage({ searchParams }: { searchParams: Promise<Params> }) {
-  const { tenantId } = await requireCtx();
+  const { tenantId, sla } = await requireCtx();
   const params = await searchParams;
   const filters = parseFilters(params);
-  const where = findingWhere(tenantId, filters);
+  const where = findingWhere(tenantId, filters, sla);
 
   const [total, findings, businessUnits] = await Promise.all([
     db.finding.count({ where }),
@@ -48,6 +49,7 @@ export default async function FindingsPage({ searchParams }: { searchParams: Pro
         cves: true,
         firstSeenAt: true,
         lastSeenAt: true,
+        openedAt: true,
         reopenCount: true,
         asset: { select: { fqdn: true, hostname: true, ip: true } },
       },
@@ -67,9 +69,20 @@ export default async function FindingsPage({ searchParams }: { searchParams: Pro
   return (
     <Stack gap="md">
       <Title order={2}>Findings</Title>
+      {(filters.overdue || filters.plugin || filters.asset) && (
+        <Text size="sm" c="dimmed">
+          Showing{filters.overdue ? " findings past their SLA" : " findings"}
+          {filters.plugin ? ` for plugin ${filters.plugin}` : ""}
+          {filters.asset ? " on one asset" : ""}.{" "}
+          <LinkAnchor href="/findings" size="sm">
+            Clear
+          </LinkAnchor>
+        </Text>
+      )}
       <FindingFilterBar
         businessUnits={businessUnits}
         current={filters}
+        overdue={filters.overdue}
         exportHref={`/api/findings/export?${exportQuery}`}
       />
       <Paper withBorder radius="md">
@@ -84,7 +97,7 @@ export default async function FindingsPage({ searchParams }: { searchParams: Pro
                 <TableTh>Status</TableTh>
                 <TableTh>First seen</TableTh>
                 <TableTh>Last seen</TableTh>
-                <TableTh ta="right">Age (days)</TableTh>
+                <TableTh>SLA</TableTh>
               </TableTr>
             </TableThead>
             <TableTbody>
@@ -123,8 +136,10 @@ export default async function FindingsPage({ searchParams }: { searchParams: Pro
                   </TableTd>
                   <TableTd>{formatDate(finding.firstSeenAt)}</TableTd>
                   <TableTd>{formatDate(finding.lastSeenAt)}</TableTd>
-                  <TableTd ta="right">
-                    {finding.status === "OPEN" ? daysBetween(finding.firstSeenAt) : ""}
+                  <TableTd>
+                    {finding.status === "OPEN" && (
+                      <SlaBadge daysLeft={slaDaysLeft(sla, finding.severity, finding.openedAt)} />
+                    )}
                   </TableTd>
                 </TableTr>
               ))}

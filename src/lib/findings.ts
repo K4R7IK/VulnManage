@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { SEVERITIES, STATUSES, type SeverityKey, type StatusKey } from "@/lib/labels";
+import { overdueWhere, type SlaPolicy } from "@/lib/sla";
 
 export type FindingFilters = {
   q: string;
@@ -8,6 +9,8 @@ export type FindingFilters = {
   status: StatusKey[];
   bu: string;
   asset: string;
+  plugin: string;
+  overdue: boolean;
   sort: keyof typeof SORTS;
   page: number;
 };
@@ -39,14 +42,23 @@ export function parseFilters(params: Params): FindingFilters {
     status: one(params.status) === "all" ? [] : status.length ? status : ["OPEN"],
     bu: one(params.bu),
     asset: one(params.asset),
+    plugin: one(params.plugin).slice(0, 50),
+    overdue: one(params.sla) === "overdue",
     sort: sort in SORTS ? (sort as keyof typeof SORTS) : "severity",
     page: Math.max(1, Number.parseInt(one(params.page), 10) || 1),
   };
 }
 
 /** Every findings query goes through here, so the tenant filter cannot be forgotten. */
-export function findingWhere(tenantId: string, f: FindingFilters): Prisma.FindingWhereInput {
+export function findingWhere(
+  tenantId: string,
+  f: FindingFilters,
+  policy: SlaPolicy,
+): Prisma.FindingWhereInput {
   const where: Prisma.FindingWhereInput = { tenantId };
+  if (f.plugin) where.pluginId = f.plugin;
+  // Overdue only makes sense for open findings, whatever status was picked.
+  if (f.overdue) where.AND = [{ status: "OPEN" }, overdueWhere(policy)];
   if (f.severity.length) where.severity = { in: f.severity };
   if (f.status.length) where.status = { in: f.status };
   if (f.asset) where.assetId = f.asset;

@@ -60,6 +60,11 @@ enum EventType {
 model Tenant {
   id            String         @id @default(uuid())
   name          String         @unique
+  // Days allowed to fix a finding, counted from when it was opened.
+  slaCritical   Int            @default(7)
+  slaHigh       Int            @default(30)
+  slaMedium     Int            @default(90)
+  slaLow        Int            @default(180)
   createdAt     DateTime       @default(now())
   businessUnits BusinessUnit[]
   users         User[]
@@ -208,6 +213,9 @@ model Finding {
   status       FindingStatus  @default(OPEN)
   firstSeenAt  DateTime
   lastSeenAt   DateTime
+  // Start of the current open period: first seen, or the last reopen. The SLA
+  // clock runs from here, so a finding that returns gets a fresh deadline.
+  openedAt     DateTime
   fixedAt      DateTime?
   reopenCount  Int            @default(0)
   createdAt    DateTime       @default(now())
@@ -221,6 +229,7 @@ model Finding {
   @@index([tenantId, status, severity])
   @@index([tenantId, lastSeenAt])
   @@index([tenantId, firstSeenAt])
+  @@index([tenantId, status, openedAt])
 }
 
 model Observation {

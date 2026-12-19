@@ -5,7 +5,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { hash, verify } from "@node-rs/argon2";
 import { db } from "@/lib/db";
-import type { Role } from "@/generated/prisma/client";
+import type { Role, Tenant } from "@/generated/prisma/client";
+import { slaPolicy, type SlaPolicy } from "@/lib/sla";
 
 const SESSION_COOKIE = "vm_session";
 const TENANT_COOKIE = "vm_tenant";
@@ -30,7 +31,15 @@ export type Ctx = {
   user: SessionUser;
   tenantId: string;
   tenantName: string;
+  sla: SlaPolicy;
 };
+
+const ctxFor = (user: SessionUser, tenant: Tenant): Ctx => ({
+  user,
+  tenantId: tenant.id,
+  tenantName: tenant.name,
+  sla: slaPolicy(tenant),
+});
 
 export function hasRole(user: { role: Role }, min: Role) {
   return ROLE_RANK[user.role] >= ROLE_RANK[min];
@@ -101,13 +110,13 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
   if (user.role !== "PLATFORM_ADMIN") {
     if (!user.tenantId) return null;
     const tenant = await db.tenant.findUnique({ where: { id: user.tenantId } });
-    return tenant ? { user, tenantId: tenant.id, tenantName: tenant.name } : null;
+    return tenant ? ctxFor(user, tenant) : null;
   }
   const chosen = (await cookies()).get(TENANT_COOKIE)?.value;
   const tenant =
     (chosen && (await db.tenant.findUnique({ where: { id: chosen } }))) ||
     (await db.tenant.findFirst({ orderBy: { createdAt: "asc" } }));
-  return tenant ? { user, tenantId: tenant.id, tenantName: tenant.name } : null;
+  return tenant ? ctxFor(user, tenant) : null;
 });
 
 /** For pages and server actions: redirects to login when not allowed. */

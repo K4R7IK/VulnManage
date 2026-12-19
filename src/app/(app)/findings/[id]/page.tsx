@@ -17,9 +17,10 @@ import {
 import { updateFindingAction } from "@/app/actions/app";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { LinkAnchor } from "@/components/links";
-import { SeverityBadge, StatusBadge } from "@/components/SeverityBadge";
+import { SeverityBadge, SlaBadge, StatusBadge } from "@/components/SeverityBadge";
 import { hasRole, requireCtx } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { slaDaysLeft } from "@/lib/sla";
 import {
   assetName,
   daysBetween,
@@ -115,7 +116,12 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
                 <Field label="Last seen">{formatDate(finding.lastSeenAt)}</Field>
                 <Field label="Scans seen in">{finding._count.observations}</Field>
                 {finding.status === "OPEN" && (
-                  <Field label="Age">{daysBetween(finding.firstSeenAt)} days</Field>
+                  <>
+                    <Field label="Open for">{daysBetween(finding.openedAt)} days</Field>
+                    <Field label={`SLA (${ctx.sla[finding.severity]} days)`}>
+                      <SlaBadge daysLeft={slaDaysLeft(ctx.sla, finding.severity, finding.openedAt)} />
+                    </Field>
+                  </>
                 )}
               </Group>
               {finding.cves.length > 0 && (

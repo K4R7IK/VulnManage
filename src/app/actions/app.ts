@@ -130,7 +130,12 @@ export async function updateFindingAction(_: ActionState, formData: FormData): P
     if (changed) {
       await tx.finding.update({
         where: { id: finding.id },
-        data: { status, fixedAt: status === "FIXED" ? new Date() : null },
+        data: {
+          status,
+          fixedAt: status === "FIXED" ? new Date() : null,
+          // Putting a finding back to open starts a new SLA period.
+          ...(status === "OPEN" ? { openedAt: new Date() } : {}),
+        },
       });
     }
     await tx.findingEvent.create({
@@ -174,4 +179,16 @@ export async function setInventoryAction(formData: FormData) {
     });
   }
   revalidatePath("/assets");
+}
+
+export async function updateSlaAction(_: ActionState, formData: FormData): Promise<ActionState> {
+  const ctx = await requireCtx("TENANT_ADMIN");
+  const days = z.coerce.number().int().min(1).max(3650);
+  const parsed = z
+    .object({ slaCritical: days, slaHigh: days, slaMedium: days, slaLow: days })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Each SLA must be a whole number of days from 1 to 3650." };
+  await db.tenant.update({ where: { id: ctx.tenantId }, data: parsed.data });
+  revalidatePath("/", "layout");
+  return { ok: "SLA policy saved." };
 }

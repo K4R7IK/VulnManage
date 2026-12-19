@@ -34,10 +34,12 @@ export function assetViewWhere(tenantId: string, view: AssetView): Prisma.AssetW
 }
 
 /** The numbers behind the coverage tiles on the dashboard and the assets page. */
-export async function assetCoverage(tenantId: string) {
+export async function assetCoverage(tenantId: string, businessUnitId = "") {
   const [inventory, unknown, never, stale] = await Promise.all(
     (["inventory", "unknown", "never", "stale"] as const).map((view) =>
-      db.asset.count({ where: assetViewWhere(tenantId, view) }),
+      db.asset.count({
+        where: { ...assetViewWhere(tenantId, view), ...(businessUnitId ? { businessUnitId } : {}) },
+      }),
     ),
   );
   return { inventory, unknown, never, stale, current: inventory - never - stale };

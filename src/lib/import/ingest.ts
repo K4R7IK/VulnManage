@@ -191,6 +191,7 @@ export async function ingestHost(
           firstSeenAt: true,
           lastSeenAt: true,
           fixedAt: true,
+          reopenCount: true,
         },
       });
       const byKey = new Map(existing.map((f) => [findingKey(f), f]));
@@ -225,6 +226,7 @@ export async function ingestHost(
             severity: item.severity,
             firstSeenAt: seenAt,
             lastSeenAt: seenAt,
+            openedAt: seenAt,
             ...details,
           });
           events.push({ findingId: id, type: "DETECTED", toStatus: "OPEN", scanId: scan.id, at: seenAt });
@@ -238,7 +240,11 @@ export async function ingestHost(
         stats.observed += 1;
 
         const data: Prisma.FindingUpdateInput = {};
-        if (seenAt < known.firstSeenAt) data.firstSeenAt = seenAt;
+        if (seenAt < known.firstSeenAt) {
+          data.firstSeenAt = seenAt;
+          // Never reopened, so the open period also starts earlier.
+          if (known.reopenCount === 0) data.openedAt = seenAt;
+        }
         if (seenAt >= known.lastSeenAt) {
           Object.assign(data, details, { lastSeenAt: seenAt, severity: item.severity });
           if (item.severity !== known.severity) {
@@ -253,6 +259,7 @@ export async function ingestHost(
           if (known.status === "FIXED" && (!known.fixedAt || seenAt > known.fixedAt)) {
             Object.assign(data, {
               status: "OPEN",
+              openedAt: seenAt,
               fixedAt: null,
               reopenCount: { increment: 1 },
             });

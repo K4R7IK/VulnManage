@@ -37,7 +37,7 @@ export async function GET(request: Request) {
 
   const params = Object.fromEntries(new URL(request.url).searchParams);
   const filters = parseFilters(params);
-  const where = findingWhere(ctx.tenantId, filters);
+  const where = findingWhere(ctx.tenantId, filters, ctx.sla);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({

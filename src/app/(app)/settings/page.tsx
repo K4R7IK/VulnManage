@@ -4,6 +4,7 @@ import {
   Button,
   Group,
   NativeSelect,
+  NumberInput,
   Paper,
   Stack,
   Table,
@@ -21,11 +22,12 @@ import {
   createInviteAction,
   createTenantAction,
   setUserActiveAction,
+  updateSlaAction,
 } from "@/app/actions/app";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { hasRole, requireCtx } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatDate, ROLE_LABEL, ROLES } from "@/lib/labels";
+import { formatDate, ROLE_LABEL, ROLES, SEVERITIES, SEVERITY_LABEL } from "@/lib/labels";
 
 export default async function SettingsPage() {
   const ctx = await requireCtx();
@@ -123,6 +125,31 @@ export default async function SettingsPage() {
             Pending invites: {invites.map((invite) => invite.email).join(", ")}
           </Text>
         )}
+      </Paper>
+
+      <Paper withBorder p="md" radius="md">
+        <Title order={4}>SLA policy</Title>
+        <Text size="sm" c="dimmed" mb="sm">
+          Days allowed to fix a finding, counted from when it was first seen. A finding that comes
+          back after a fix gets a new deadline from the day it returned.
+        </Text>
+        <ActionForm action={updateSlaAction}>
+          <Group align="flex-end" gap="sm">
+            {SEVERITIES.map((severity) => (
+              <NumberInput
+                key={`${severity}-${ctx.sla[severity]}`}
+                name={`sla${severity[0]}${severity.slice(1).toLowerCase()}`}
+                label={`${SEVERITY_LABEL[severity]} (days)`}
+                defaultValue={ctx.sla[severity]}
+                min={1}
+                max={3650}
+                allowDecimal={false}
+                w={130}
+              />
+            ))}
+            <SubmitButton>Save policy</SubmitButton>
+          </Group>
+        </ActionForm>
       </Paper>
 
       <Paper withBorder p="md" radius="md">

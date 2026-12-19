@@ -12,11 +12,11 @@ const TILES: { key: keyof Coverage; view: string; label: string; hint: string }[
   { key: "unknown", view: "unknown", label: "Not in inventory", hint: "found by a scan but not listed" },
 ];
 
-export function CoverageTiles({ coverage }: { coverage: Coverage }) {
+export function CoverageTiles({ coverage, bu = "" }: { coverage: Coverage; bu?: string }) {
   return (
     <SimpleGrid cols={{ base: 2, md: 5 }}>
       {TILES.map((tile) => (
-        <LinkPaper key={tile.key} href={`/assets?view=${tile.view}`} withBorder p="md" radius="md">
+        <LinkPaper key={tile.key} href={`/assets?view=${tile.view}${bu ? `&bu=${bu}` : ""}`} withBorder p="md" radius="md">
           <Text size="sm" c="dimmed">
             {tile.label}
           </Text>
