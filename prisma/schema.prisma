@@ -1,159 +1,234 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
-// Use exact field types for PostgreSQL
-enum RiskLevel {
-  None
-  Low
-  Medium
-  High
-  Critical
+enum Role {
+  VIEWER
+  ANALYST
+  TENANT_ADMIN
+  PLATFORM_ADMIN
 }
 
-enum UserRole {
-  Admin
-  Editor
-  User
+// Declaration order is the sort order in Postgres, lowest first.
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
 }
 
-model Company {
-  id                   Int                    @id @default(autoincrement())
-  name                 String                 @unique @db.VarChar(50)
-  vulnerabilities      Vulnerability[]
-  vulnerabilitySummary VulnerabilitySummary[]
-  RiskSLA              RiskSLA[]
-  users                User[]
-  createdAt            DateTime               @default(now())
-  updatedAt            DateTime               @updatedAt
-
-  @@index([name])
+enum FindingStatus {
+  OPEN
+  FIXED
+  RISK_ACCEPTED
+  FALSE_POSITIVE
 }
 
-model Vulnerability {
-  id              String    @id @default(ulid()) @db.VarChar(26)
-  assetIp         String    @db.Text
-  assetOS         String?   @db.Text
-  port            Int?      @db.Integer
-  protocol        String?   @db.Text
-  title           String    @db.Text
-  cveId           String[]  @db.Text
-  description     String    @db.Text
-  riskLevel       RiskLevel
-  cvssScore       Float?    @db.DoublePrecision
-  impact          String    @db.Text
-  recommendations String    @db.Text
-  references      String[]  @db.Text
-  pluginOutput    String?   @db.Text
-  uniqueHash      String    @unique @db.Text
-  companyId       Int
-  fileUploadDate  DateTime
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  company     Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  quarterData VulnerabilityQuarter[]
-
-  @@unique([companyId, uniqueHash])
-  @@index([riskLevel, companyId])
-  @@index([assetIp, companyId])
-  @@index([title, companyId])
-  @@index([uniqueHash, companyId])
+enum ScanStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
 }
 
-model VulnerabilityQuarter {
-  id              String   @id @default(ulid()) @db.VarChar(26)
-  vulnerabilityId String   @db.VarChar(26)
-  quarter         String   @db.VarChar(8)
-  isResolved      Boolean  @default(false)
-  fileUploadDate  DateTime
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  vulnerability Vulnerability @relation(fields: [vulnerabilityId], references: [id], onDelete: Cascade)
-
-  @@unique([vulnerabilityId, quarter])
-  @@index([quarter, isResolved])
-  @@index([vulnerabilityId, isResolved])
+enum ScanSource {
+  NESSUS_XML
+  NESSUS_CSV
 }
 
-model VulnerabilitySummary {
-  id                      String   @id @default(ulid()) @db.VarChar(26)
-  companyId               Int
-  quarter                 String
-  osSummary               Json     @db.JsonB
-  riskSummary             Json     @db.JsonB
-  topDevices              Json     @db.JsonB
-  resolvedCount           Int      @db.Integer
-  unresolvedCount         Int      @db.Integer
-  newCount                Int      @db.Integer
-  totalCount              Int      @db.Integer
-  uniqueAssetCount        Int?     @db.Integer
-  assetChangeRate         Float?   @db.DoublePrecision
-  vulnerabilityGrowthRate Float?   @db.DoublePrecision
-  fileUploadDate          DateTime
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+enum EventType {
+  DETECTED
+  FIXED
+  REOPENED
+  STATUS_CHANGED
+  SEVERITY_CHANGED
+  COMMENT
+}
 
-  company Company @relation(fields: [companyId], references: [id])
+model Tenant {
+  id            String         @id @default(uuid())
+  name          String         @unique
+  createdAt     DateTime       @default(now())
+  businessUnits BusinessUnit[]
+  users         User[]
+  invites       Invite[]
+  assets        Asset[]
+  scans         Scan[]
+  findings      Finding[]
+}
 
-  @@unique([companyId, quarter])
-  @@index([quarter])
+model BusinessUnit {
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assets    Asset[]
+  scans     Scan[]
+
+  @@unique([tenantId, name])
 }
 
 model User {
-  id        Int       @id @default(autoincrement())
-  name      String    @db.VarChar(255)
-  email     String    @unique @db.VarChar(255)
-  password  String    @db.VarChar(255)
-  role      UserRole  @default(User)
-  companyId Int?
-  lastLogin DateTime? @db.Timestamp(3)
+  id           String    @id @default(uuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         Role      @default(VIEWER)
+  // Null only for PLATFORM_ADMIN, who can work in any tenant.
+  tenantId     String?
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  tenant       Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions     Session[]
+  events       FindingEvent[]
+
+  @@index([tenantId])
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Invite {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  email     String
+  role      Role
+  tenantId  String
+  expiresAt DateTime
+  usedAt    DateTime?
   createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  company Company? @relation(fields: [companyId], references: [id])
-
-  @@index([email])
-  @@index([companyId, role])
+  @@index([tenantId])
 }
 
-model RegisterToken {
-  id        Int      @id @default(autoincrement())
-  token     String   @unique @db.VarChar(255)
-  email     String   @unique @db.VarChar(255)
-  companyId Int?
-  role      UserRole @default(User)
-  expiresAt DateTime @db.Timestamp(3)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model Asset {
+  id             String       @id @default(uuid())
+  tenantId       String
+  businessUnitId String
+  // Identifiers, strongest first: hostUuid, mac, fqdn/hostname, ip.
+  hostUuid       String?
+  mac            String?
+  fqdn           String?
+  hostname       String?
+  ip             String?
+  os             String?
+  firstSeenAt    DateTime
+  lastSeenAt     DateTime
+  createdAt      DateTime     @default(now())
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  businessUnit   BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+  findings       Finding[]
 
-  @@index([token])
-  @@index([expiresAt])
+  @@index([tenantId, businessUnitId, hostUuid])
+  @@index([tenantId, businessUnitId, mac])
+  @@index([tenantId, businessUnitId, fqdn])
+  @@index([tenantId, businessUnitId, hostname])
+  @@index([tenantId, businessUnitId, ip])
 }
 
-model RiskSLA {
-  id        Int      @id @default(autoincrement())
-  companyId Int
-  riskLevel String
-  sla       Int
-  type      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model Scan {
+  id             String       @id @default(uuid())
+  tenantId       String
+  businessUnitId String
+  name           String
+  fileName       String
+  fileHash       String
+  source         ScanSource
+  scanDate       DateTime
+  status         ScanStatus   @default(PENDING)
+  error          String?
+  hostCount      Int          @default(0)
+  newCount       Int          @default(0)
+  reopenedCount  Int          @default(0)
+  fixedCount     Int          @default(0)
+  observedCount  Int          @default(0)
+  uploadedById   String?
+  createdAt      DateTime     @default(now())
+  finishedAt     DateTime?
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  businessUnit   BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+  observations   Observation[]
 
-  company Company @relation(fields: [companyId], references: [id])
+  @@unique([tenantId, fileHash])
+  @@index([tenantId, scanDate])
+}
 
-  @@unique([companyId, riskLevel, type])
-  @@index([companyId])
+model Finding {
+  id           String        @id @default(uuid())
+  tenantId     String
+  assetId      String
+  // Identity: one plugin on one port of one asset. Never the descriptive text.
+  pluginId     String
+  port         Int           @default(0)
+  protocol     String        @default("")
+  title        String
+  severity     Severity
+  cvss         Float?
+  cves         String[]
+  synopsis     String?
+  description  String?
+  solution     String?
+  references   String[]
+  pluginOutput String?
+  status       FindingStatus @default(OPEN)
+  firstSeenAt  DateTime
+  lastSeenAt   DateTime
+  fixedAt      DateTime?
+  reopenCount  Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  asset        Asset         @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  observations Observation[]
+  events       FindingEvent[]
+
+  @@unique([assetId, pluginId, port, protocol])
+  @@index([tenantId, status, severity])
+  @@index([tenantId, lastSeenAt])
+  @@index([tenantId, firstSeenAt])
+}
+
+model Observation {
+  id        String   @id @default(uuid())
+  findingId String
+  scanId    String
+  seenAt    DateTime
+  severity  Severity
+  finding   Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  scan      Scan     @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@unique([findingId, scanId])
+  @@index([scanId])
+}
+
+model FindingEvent {
+  id         String         @id @default(uuid())
+  findingId  String
+  type       EventType
+  fromStatus FindingStatus?
+  toStatus   FindingStatus?
+  note       String?
+  scanId     String?
+  userId     String?
+  at         DateTime       @default(now())
+  finding    Finding        @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([findingId, at])
 }
