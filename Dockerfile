@@ -28,6 +28,7 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/.next ./.next
 COPY package.json next.config.mjs prisma.config.ts ./
 COPY prisma ./prisma
+COPY public ./public
 RUN mkdir /data && chown node:node /data
 USER node
 VOLUME /data
